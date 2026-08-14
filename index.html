@@ -468,6 +468,8 @@
             justify-content: center;
             align-items: center;
             position: relative;
+            /* --- NEW: allow touch events for tilt --- */
+            touch-action: none;
         }
 
         .ai-card {
@@ -1235,15 +1237,8 @@
     pointer-events: none;
     overflow: hidden;
 }
-        /* .bfly-ghost{
-    position:absolute;
-    pointer-events:none; width:54px; height:54px;
-    transform:translate(-50%,-50%); opacity:0; will-change:transform,opacity;
-    filter:blur(0.5px);
-} */
-
         .bfly-container{ position:absolute; pointer-events:none; }
-.bfly-container.clickable{ cursor:pointer; pointer-events:auto; }
+.bfly-container.clickable{ cursor:pointer; pointer-events:auto; /* NEW */ touch-action: manipulation; }
 
         .bfly-stage {
             position: relative;
@@ -1290,7 +1285,6 @@
             transform: translate(-50%, -50%);
             background: linear-gradient(to bottom, #3a2410, #17100a);
             border-radius: 50% 50% 40% 40% / 60% 60% 40% 40%;
-            /* box-shadow: inset -1px 0 2px rgba(255, 255, 255, .08), 0 1px 4px rgba(0, 0, 0, .5); */
             z-index: 5;
         }
         .bfly-head {
@@ -1525,6 +1519,7 @@
         /* ---- AI Card 3D Tilt Container ---- */
         .hero-visual {
             perspective: 800px;
+            /* NEW: already added touch-action above */
         }
         .ai-card.tilting {
             transition: none !important;
@@ -2125,7 +2120,7 @@
         })();
 
         // ============================================================
-        //  ENHANCEMENT LAYER 4 — AI CARD 3D TILT
+        //  ENHANCEMENT LAYER 4 — AI CARD 3D TILT (touch + mouse)
         // ============================================================
         (function() {
             const aiCard = document.querySelector('.ai-card');
@@ -2134,7 +2129,8 @@
             if (!heroVisual) return;
             let rafId = null;
 
-            heroVisual.addEventListener('mousemove', (e) => {
+            // Use pointer events to unify mouse/touch/pen
+            heroVisual.addEventListener('pointermove', (e) => {
                 if (rafId) cancelAnimationFrame(rafId);
                 rafId = requestAnimationFrame(() => {
                     const rect = aiCard.getBoundingClientRect();
@@ -2153,11 +2149,16 @@
                 });
             });
 
-            heroVisual.addEventListener('mouseleave', () => {
+            // Reset on pointer leave / up / cancel
+            const resetTilt = () => {
                 if (rafId) cancelAnimationFrame(rafId);
                 aiCard.classList.remove('tilting');
                 aiCard.style.transform = '';
-            });
+            };
+
+            heroVisual.addEventListener('pointerleave', resetTilt);
+            heroVisual.addEventListener('pointerup', resetTilt);
+            heroVisual.addEventListener('pointercancel', resetTilt);
         })();
 
         // ============================================================
@@ -2278,316 +2279,283 @@
         })();
 
         // ============================================================
-//  BUTTERFLY SWARM — fixed viewport layer, no page overflow,
-//  scroll/resize-synced to the card, random exit directions
-// ============================================================
-(function() {
-    'use strict';
+        //  BUTTERFLY SWARM — fixed viewport layer, no page overflow,
+        //  scroll/resize-synced to the card, random exit directions
+        // ============================================================
+        (function() {
+            'use strict';
 
-    const layer = document.getElementById('bflyLayer');
-    const swarmContainer = document.getElementById('butterflySwarm');
-    const aiCard = document.getElementById('aiCard');
+            const layer = document.getElementById('bflyLayer');
+            const swarmContainer = document.getElementById('butterflySwarm');
+            const aiCard = document.getElementById('aiCard');
 
-    const lerp = (a, b, t) => a + (b - a) * t;
-    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-    const easeOutCubic = t => 1 - Math.pow(1 - t, 3);
-    const easeInCubic = t => t * t * t;
-    const easeOutBack = t => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+            const lerp = (a, b, t) => a + (b - a) * t;
+            const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+            const easeOutCubic = t => 1 - Math.pow(1 - t, 3);
+            const easeInCubic = t => t * t * t;
+            const easeOutBack = t => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
 
-    // ---- wing SVG template — richer, more realistic eyespot ----
-    function wingSVG() {
-        return `
-        <svg viewBox="0 0 60 70">
-            <defs>
-                <linearGradient id="wgL" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stop-color="var(--wing-light)"/>
-                    <stop offset="55%" stop-color="var(--wing-mid)"/>
-                    <stop offset="100%" stop-color="var(--wing-dark)"/>
-                </linearGradient>
-            </defs>
-            <path d="M60,26 C42,6 16,4 7,16 C1,25 6,36 22,38 C38,40 55,34 60,29 Z"
-                  fill="url(#wgL)" stroke="var(--wing-edge)" stroke-width="1.4"/>
-            <path d="M58,34 C54,46 48,60 40,72 C30,86 16,98 2,90 C-10,82 -14,64 -6,50 C4,34 22,28 40,30 C50,31 56,33 58,34 Z"
-                  fill="url(#wgL)" stroke="var(--wing-edge)" stroke-width="1.4"/>
-            <path d="M58,27 L20,20 M58,27 L14,27 M58,29 L22,35" stroke="var(--wing-edge)" stroke-width=".7" opacity=".45" fill="none"/>
-            <path d="M56,37 L24,40 M56,38 L20,47" stroke="var(--wing-edge)" stroke-width=".6" opacity=".4" fill="none"/>
+            // ---- wing SVG template — richer, more realistic eyespot ----
+            function wingSVG() {
+                return `
+                <svg viewBox="0 0 60 70">
+                    <defs>
+                        <linearGradient id="wgL" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stop-color="var(--wing-light)"/>
+                            <stop offset="55%" stop-color="var(--wing-mid)"/>
+                            <stop offset="100%" stop-color="var(--wing-dark)"/>
+                        </linearGradient>
+                    </defs>
+                    <path d="M60,26 C42,6 16,4 7,16 C1,25 6,36 22,38 C38,40 55,34 60,29 Z"
+                          fill="url(#wgL)" stroke="var(--wing-edge)" stroke-width="1.4"/>
+                    <path d="M58,34 C54,46 48,60 40,72 C30,86 16,98 2,90 C-10,82 -14,64 -6,50 C4,34 22,28 40,30 C50,31 56,33 58,34 Z"
+                          fill="url(#wgL)" stroke="var(--wing-edge)" stroke-width="1.4"/>
+                    <path d="M58,27 L20,20 M58,27 L14,27 M58,29 L22,35" stroke="var(--wing-edge)" stroke-width=".7" opacity=".45" fill="none"/>
+                    <path d="M56,37 L24,40 M56,38 L20,47" stroke="var(--wing-edge)" stroke-width=".6" opacity=".4" fill="none"/>
 
-            <!-- forewing dots -->
-            <circle cx="24" cy="16" r="3.2" fill="var(--wing-spot)" opacity=".9"/>
-            <circle cx="14" cy="24" r="1.8" fill="var(--wing-spot)" opacity=".8"/>
-            <circle cx="26" cy="44" r="2.4" fill="var(--wing-spot)" opacity=".85"/>
-            <circle cx="40" cy="30" r="1.4" fill="var(--spot-core)" opacity=".55"/>
+                    <!-- forewing dots -->
+                    <circle cx="24" cy="16" r="3.2" fill="var(--wing-spot)" opacity=".9"/>
+                    <circle cx="14" cy="24" r="1.8" fill="var(--wing-spot)" opacity=".8"/>
+                    <circle cx="26" cy="44" r="2.4" fill="var(--wing-spot)" opacity=".85"/>
+                    <circle cx="40" cy="30" r="1.4" fill="var(--spot-core)" opacity=".55"/>
 
-            <!-- hindwing layered eyespot (realistic) -->
-            <circle cx="16" cy="66" r="5.5" fill="var(--spot-ring)" opacity=".9"/>
-            <circle cx="16" cy="66" r="4.2" fill="var(--spot-mid)" opacity=".95"/>
-            <circle cx="16" cy="66" r="2.2" fill="var(--spot-core)" opacity=".9"/>
-            <circle cx="14.5" cy="64.5" r=".8" fill="var(--spot-glint)" opacity=".9"/>
+                    <!-- hindwing layered eyespot (realistic) -->
+                    <circle cx="16" cy="66" r="5.5" fill="var(--spot-ring)" opacity=".9"/>
+                    <circle cx="16" cy="66" r="4.2" fill="var(--spot-mid)" opacity=".95"/>
+                    <circle cx="16" cy="66" r="2.2" fill="var(--spot-core)" opacity=".9"/>
+                    <circle cx="14.5" cy="64.5" r=".8" fill="var(--spot-glint)" opacity=".9"/>
 
-            <!-- secondary hindwing accent spot -->
-            <circle cx="34" cy="80" r="2.2" fill="var(--spot-ring)" opacity=".85"/>
-            <circle cx="34" cy="80" r="1.1" fill="var(--spot-accent)" opacity=".9"/>
+                    <!-- secondary hindwing accent spot -->
+                    <circle cx="34" cy="80" r="2.2" fill="var(--spot-ring)" opacity=".85"/>
+                    <circle cx="34" cy="80" r="1.1" fill="var(--spot-accent)" opacity=".9"/>
 
-            <!-- marginal dots -->
-            <circle cx="8" cy="84" r="1.7" fill="var(--wing-spot)" opacity=".75"/>
-            <circle cx="-2" cy="70" r="1.5" fill="var(--wing-spot)" opacity=".7"/>
-        </svg>`;
-    }
+                    <!-- marginal dots -->
+                    <circle cx="8" cy="84" r="1.7" fill="var(--wing-spot)" opacity=".75"/>
+                    <circle cx="-2" cy="70" r="1.5" fill="var(--wing-spot)" opacity=".7"/>
+                </svg>`;
+            }
 
-    // ---- pick a random point just outside one of the 4 viewport edges ----
-    // function randomOffscreenPoint(padMin, padMax) {
-    //     const w = window.innerWidth, h = window.innerHeight;
-    //     const edges = ['left', 'right', 'top', 'bottom'];
-    //     const edge = edges[Math.floor(Math.random() * edges.length)];
-    //     const pad = padMin + Math.random() * (padMax - padMin);
-    //     switch (edge) {
-    //         case 'left':   return { x: -pad, y: Math.random() * h };
-    //         case 'right':  return { x: w + pad, y: Math.random() * h };
-    //         case 'top':    return { x: Math.random() * w, y: -pad };
-    //         case 'bottom': return { x: Math.random() * w, y: h + pad };
-    //     }
-    // }
+            function randomRightExitPoint(padMin, padMax) {
+                const w = window.innerWidth, h = window.innerHeight;
+                const pad = padMin + Math.random() * (padMax - padMin);
+                return { x: w + pad, y: Math.random() * h };
+            }
 
-    function randomRightExitPoint(padMin, padMax) {
-    const w = window.innerWidth, h = window.innerHeight;
-    const pad = padMin + Math.random() * (padMax - padMin);
-    return { x: w + pad, y: Math.random() * h };
-}
+            class Butterfly {
+                constructor(index) {
+                    this.index = index;
 
-    class Butterfly {
-        constructor(index) {
-            this.index = index;
+                    this.container = document.createElement('div');
+                    this.container.className = 'bfly-container';
+                    this.stage = document.createElement('div');
+                    this.stage.className = 'bfly-stage';
+                    this.container.appendChild(this.stage);
 
-            this.container = document.createElement('div');
-            this.container.className = 'bfly-container';
-            this.stage = document.createElement('div');
-            this.stage.className = 'bfly-stage';
-            this.container.appendChild(this.stage);
+                    const leftWing = document.createElement('div');
+                    leftWing.className = 'bfly-wing-pair left';
+                    leftWing.innerHTML = wingSVG();
+                    const rightWing = document.createElement('div');
+                    rightWing.className = 'bfly-wing-pair right';
+                    rightWing.innerHTML = wingSVG();
+                    this.stage.appendChild(leftWing);
+                    this.stage.appendChild(rightWing);
 
-            const leftWing = document.createElement('div');
-            leftWing.className = 'bfly-wing-pair left';
-            leftWing.innerHTML = wingSVG();
-            const rightWing = document.createElement('div');
-            rightWing.className = 'bfly-wing-pair right';
-            rightWing.innerHTML = wingSVG();
-            this.stage.appendChild(leftWing);
-            this.stage.appendChild(rightWing);
+                    // slight per-instance randomization so the flap doesn't look robotic
+                    const flapDuration = (0.19 + Math.random() * 0.06).toFixed(3) + 's';
+                    leftWing.style.animationDuration = flapDuration;
+                    rightWing.style.animationDuration = flapDuration;
 
-            // slight per-instance randomization so the flap doesn't look robotic
-            const flapDuration = (0.19 + Math.random() * 0.06).toFixed(3) + 's';
-            leftWing.style.animationDuration = flapDuration;
-            rightWing.style.animationDuration = flapDuration;
+                    const body = document.createElement('div');
+                    body.className = 'bfly-body';
+                    this.stage.appendChild(body);
+                    const head = document.createElement('div');
+                    head.className = 'bfly-head';
+                    this.stage.appendChild(head);
+                    const antL = document.createElement('div');
+                    antL.className = 'bfly-antenna l';
+                    this.stage.appendChild(antL);
+                    const antR = document.createElement('div');
+                    antR.className = 'bfly-antenna r';
+                    this.stage.appendChild(antR);
 
-            const body = document.createElement('div');
-            body.className = 'bfly-body';
-            this.stage.appendChild(body);
-            const head = document.createElement('div');
-            head.className = 'bfly-head';
-            this.stage.appendChild(head);
-            const antL = document.createElement('div');
-            antL.className = 'bfly-antenna l';
-            this.stage.appendChild(antL);
-            const antR = document.createElement('div');
-            antR.className = 'bfly-antenna r';
-            this.stage.appendChild(antR);
+                    swarmContainer.appendChild(this.container);
 
-            swarmContainer.appendChild(this.container);
+                    this.hasFlownAway = false;
+                    this.animId = null;
+                    this.tilt = 0;
+                    this.landed = false;
+                    this.fracX = null;
+                    this.fracY = null;
 
-            // this.ghosts = [];
-            // this.ghostHistory = [];
-            // for (let i = 0; i < 4; i++) {
-            //     const g = document.createElement('div');
-            //     g.className = 'bfly-ghost';
-            //     g.innerHTML = leftWing.outerHTML + rightWing.outerHTML;
-            //     layer.appendChild(g); // clipped inside the fixed layer, never leaks past viewport
-            //     this.ghosts.push(g);
-            // }
+                    // entry point — viewport-relative, no scroll math needed (layer is fixed)
+                    this.startPos = randomEntryPoint(60, 200);
+                    // landing spot: a grid position across the card, viewport-relative
+                    const gridPositions = [
+                        { fx: 0.15, fy: 0.15 }, { fx: 0.85, fy: 0.15 },
+                        { fx: 0.15, fy: 0.85 }, { fx: 0.85, fy: 0.85 },
+                        { fx: 0.50, fy: 0.25 }, { fx: 0.50, fy: 0.75 },
+                        { fx: 0.50, fy: 0.50 }, { fx: 0.30, fy: 0.50 },
+                        { fx: 0.70, fy: 0.50 }
+                    ];
+                    const gp = gridPositions[index % gridPositions.length];
+                    this.fracX = gp.fx;
+                    this.fracY = gp.fy;
+                    this.landPos = this.computeLandPos();
 
-            this.hasFlownAway = false;
-            this.animId = null;
-            this.tilt = 0;
-            this.landed = false;
-            this.fracX = null;
-            this.fracY = null;
+                    this.delay = 300 + Math.random() * 300;
+                    this.setPos(this.startPos.x, this.startPos.y, -6 - Math.random() * 8, 0.4 + Math.random() * 0.3);
+                    this.stage.classList.add('flying');
 
-            // entry point — viewport-relative, no scroll math needed (layer is fixed)
-            this.startPos = randomEntryPoint(60, 200);
-            // landing spot: a grid position across the card, viewport-relative
-            const gridPositions = [
-                { fx: 0.15, fy: 0.15 }, { fx: 0.85, fy: 0.15 },
-                { fx: 0.15, fy: 0.85 }, { fx: 0.85, fy: 0.85 },
-                { fx: 0.50, fy: 0.25 }, { fx: 0.50, fy: 0.75 },
-                { fx: 0.50, fy: 0.50 }, { fx: 0.30, fy: 0.50 },
-                { fx: 0.70, fy: 0.50 }
-            ];
-            const gp = gridPositions[index % gridPositions.length];
-            this.fracX = 0.08;
-            this.fracY = 0.08;
-            this.landPos = this.computeLandPos();
+                    this.flyInTimer = setTimeout(() => this.flyIn(), this.delay);
+                }
 
-            this.delay = 300 + Math.random() * 300;
-            this.setPos(this.startPos.x, this.startPos.y, -6 - Math.random() * 8, 0.4 + Math.random() * 0.3);
-            this.stage.classList.add('flying');
+                computeLandPos() {
+                    if (!aiCard) return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+                    const rect = aiCard.getBoundingClientRect();
+                    return {
+                        x: clamp(rect.left + this.fracX * rect.width, rect.left + 10, rect.right - 10),
+                        y: clamp(rect.top + this.fracY * rect.height, rect.top + 10, rect.bottom - 10)
+                    };
+                }
 
-            this.flyInTimer = setTimeout(() => this.flyIn(), this.delay);
-        }
+                setPos(x, y, rot, scale) {
+                    this.container.style.left = x + 'px';
+                    this.container.style.top = y + 'px';
+                    this.stage.style.transform = `rotate(${rot || 0}deg) scale(${scale || 1})`;
+                }
 
-        computeLandPos() {
-            if (!aiCard) return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
-            const rect = aiCard.getBoundingClientRect();
-            return {
-                x: clamp(rect.left + this.fracX * rect.width, rect.left + 10, rect.right - 10),
-                y: clamp(rect.top + this.fracY * rect.height, rect.top + 10, rect.bottom - 10)
-            };
-        }
+                flyIn() {
+                    if (this.hasFlownAway) return;
+                    const from = { ...this.startPos };
+                    const to = this.computeLandPos();
+                    this.landPos = to;
+                    const arcHeight = 60 + Math.random() * 70;
+                    const duration = 1600 + Math.random() * 900;
+                    this._flyPath(from, to, { duration, arcHeight }, () => this._land());
+                }
 
-        setPos(x, y, rot, scale) {
-            this.container.style.left = x + 'px';
-            this.container.style.top = y + 'px';
-            this.stage.style.transform = `rotate(${rot || 0}deg) scale(${scale || 1})`;
-        }
+                _flyPath(from, to, opts, onDone) {
+                    const duration = opts.duration || 2200;
+                    const start = performance.now();
+                    this.stage.classList.add('flying');
+                    this.stage.classList.remove('landed');
+                    this.container.classList.remove('clickable');
 
-        // pushGhost(x, y, angle, scale) {
-        //     this.ghostHistory.unshift({ x, y, angle, scale });
-        //     if (this.ghostHistory.length > 22) this.ghostHistory.pop();
-        //     this.ghosts.forEach((g, i) => {
-        //         const frame = this.ghostHistory[(i + 1) * 4];
-        //         if (!frame) { g.style.opacity = 0; return; }
-        //         const fade = 1 - (i + 1) / 5;
-        //         g.style.left = frame.x + 'px';
-        //         g.style.top = frame.y + 'px';
-        //         g.style.transform = `translate(-50%,-50%) rotate(${frame.angle*0.4}deg) scale(${frame.scale*0.7})`;
-        //         g.style.opacity = fade * 0.18;
-        //     });
-        // }
+                    const seedA = Math.random() * 10;
+                    const seedB = Math.random() * 10;
 
-        // clearGhosts() {
-        //     this.ghostHistory = [];
-        //     this.ghosts.forEach(g => g.style.opacity = 0);
-        // }
+                    const frame = (now) => {
+                        const t = clamp((now - start) / duration, 0, 1);
+                        let posT;
+                        if (t < 0.15) posT = easeInCubic(t / 0.15) * 0.15;
+                        else if (t > 0.85) posT = 0.85 + easeOutCubic((t - 0.85) / 0.15) * 0.15;
+                        else posT = t;
 
-        flyIn() {
-            if (this.hasFlownAway) return;
-            const from = { ...this.startPos };
-            const to = this.computeLandPos();
-            this.landPos = to;
-            const arcHeight = 60 + Math.random() * 70;
-            const duration = 1600 + Math.random() * 900;
-            this._flyPath(from, to, { duration, arcHeight }, () => this._land());
-        }
+                        const damp = Math.sin(Math.PI * clamp(t, 0, 1));
+                        const arc = -Math.sin(t * Math.PI) * (opts.arcHeight || 60);
+                        const meanderY = Math.sin(t * 9 + seedA) * 14 * damp
+                                        + Math.sin(t * 3.3 + seedB) * 10 * damp
+                                        + Math.sin(t * 17 + seedA * 1.7) * 3 * damp;
+                        const meanderX = Math.sin(t * 5.2 + seedB) * 8 * damp
+                                        + Math.sin(t * 13 + seedB * 2.1) * 2.5 * damp;
 
-        _flyPath(from, to, opts, onDone) {
-            const duration = opts.duration || 2200;
-            const start = performance.now();
-            this.stage.classList.add('flying');
-            this.stage.classList.remove('landed');
-            this.container.classList.remove('clickable');
+                        const x = lerp(from.x, to.x, posT) + meanderX;
+                        const y = lerp(from.y, to.y, posT) + arc + meanderY;
 
-            const seedA = Math.random() * 10;
-            const seedB = Math.random() * 10;
+                        const targetTilt = clamp(meanderY * -0.6, -16, 16);
+                        this.tilt = lerp(this.tilt, targetTilt, 0.12);
+                        const scale = lerp(0.6, 1, damp) * (opts.scaleMul ? opts.scaleMul(t) : 1);
 
-            const frame = (now) => {
-                const t = clamp((now - start) / duration, 0, 1);
-                let posT;
-                if (t < 0.15) posT = easeInCubic(t / 0.15) * 0.15;
-                else if (t > 0.85) posT = 0.85 + easeOutCubic((t - 0.85) / 0.15) * 0.15;
-                else posT = t;
+                        this.setPos(x, y, this.tilt, scale);
 
-                const damp = Math.sin(Math.PI * clamp(t, 0, 1));
-                const arc = -Math.sin(t * Math.PI) * (opts.arcHeight || 60);
-                const meanderY = Math.sin(t * 9 + seedA) * 14 * damp
-                                + Math.sin(t * 3.3 + seedB) * 10 * damp
-                                + Math.sin(t * 17 + seedA * 1.7) * 3 * damp;
-                const meanderX = Math.sin(t * 5.2 + seedB) * 8 * damp
-                                + Math.sin(t * 13 + seedB * 2.1) * 2.5 * damp;
+                        // alternate brisk flapping with a brief glide mid-flight, like a real butterfly
+                        const gliding = t > 0.38 && t < 0.6;
+                        this.stage.classList.toggle('gliding', gliding);
 
-                const x = lerp(from.x, to.x, posT) + meanderX;
-                const y = lerp(from.y, to.y, posT) + arc + meanderY;
-
-                const targetTilt = clamp(meanderY * -0.6, -16, 16);
-                this.tilt = lerp(this.tilt, targetTilt, 0.12);
-                const scale = lerp(0.6, 1, damp) * (opts.scaleMul ? opts.scaleMul(t) : 1);
-
-                this.setPos(x, y, this.tilt, scale);
-
-                // alternate brisk flapping with a brief glide mid-flight, like a real butterfly
-                const gliding = t > 0.38 && t < 0.6;
-                this.stage.classList.toggle('gliding', gliding);
-
-                if (t < 1) {
+                        if (t < 1) {
+                            this.animId = requestAnimationFrame(frame);
+                        } else {
+                            onDone && onDone();
+                        }
+                    };
                     this.animId = requestAnimationFrame(frame);
-                } else {
-                    // this.clearGhosts();
-                    onDone && onDone();
                 }
-            };
-            this.animId = requestAnimationFrame(frame);
-        }
 
-        _land() {
-            if (this.hasFlownAway) return;
-            const duration = 480 + Math.random() * 200;
-            const start = performance.now();
-            this.stage.classList.remove('flying');
-            this.stage.classList.add('landed');
-            this.landed = true;
+                _land() {
+                    if (this.hasFlownAway) return;
+                    const duration = 480 + Math.random() * 200;
+                    const start = performance.now();
+                    this.stage.classList.remove('flying');
+                    this.stage.classList.add('landed');
+                    this.landed = true;
 
-            const frame = (now) => {
-                const t = clamp((now - start) / duration, 0, 1);
-                const e = easeOutBack(t);
-                const bob = (1 - t) * 6 * Math.sin(t * Math.PI * 2.4);
-                const p = this.computeLandPos();
-                this.landPos = p;
-                this.setPos(p.x, p.y + bob, lerp(this.tilt, 0, e), 1);
-                if (t < 1) {
+                    const frame = (now) => {
+                        const t = clamp((now - start) / duration, 0, 1);
+                        const e = easeOutBack(t);
+                        const bob = (1 - t) * 6 * Math.sin(t * Math.PI * 2.4);
+                        const p = this.computeLandPos();
+                        this.landPos = p;
+                        this.setPos(p.x, p.y + bob, lerp(this.tilt, 0, e), 1);
+                        if (t < 1) {
+                            requestAnimationFrame(frame);
+                        } else {
+                            this.setPos(p.x, p.y, 0, 1);
+                            this.container.classList.add('clickable');
+                            this.container.addEventListener('click', () => this.triggerFlyAway(), { once: true });
+                        }
+                    };
                     requestAnimationFrame(frame);
-                } else {
-                    this.setPos(p.x, p.y, 0, 1);
-                    this.container.classList.add('clickable');
-                    this.container.addEventListener('click', () => this.triggerFlyAway(), { once: true });
                 }
-            };
-            requestAnimationFrame(frame);
-        }
 
-        // ---- burst outward in a random direction, not just to the right ----
-        triggerFlyAway() {
-            if (this.hasFlownAway) return;
-            this.hasFlownAway = true;
-            this.landed = false;
-            this.container.classList.remove('clickable');
-            this.stage.classList.remove('landed');
-            this.stage.classList.add('flying');
+                triggerFlyAway() {
+                    if (this.hasFlownAway) return;
+                    this.hasFlownAway = true;
+                    this.landed = false;
+                    this.container.classList.remove('clickable');
+                    this.stage.classList.remove('landed');
+                    this.stage.classList.add('flying');
 
-            const from = { x: this.landPos.x, y: this.landPos.y };
-            // const to = randomOffscreenPoint(100, 220);
-            const to = randomRightExitPoint(100, 220)
+                    const from = { x: this.landPos.x, y: this.landPos.y };
+                    const to = randomRightExitPoint(100, 220);
 
-            this._flyPath(from, to, {
-            duration: 1400 + Math.random() * 700,
-            arcHeight: 40 + Math.random() * 80,
-            scaleMul: t => lerp(1, 0.45, easeInCubic(t))
-        }, () => {
-            this.container.style.display = 'none';
-        });
-        }
+                    this._flyPath(from, to, {
+                        duration: 1400 + Math.random() * 700,
+                        arcHeight: 40 + Math.random() * 80,
+                        scaleMul: t => lerp(1, 0.45, easeInCubic(t))
+                    }, () => {
+                        this.container.style.display = 'none';
+                    });
+                }
 
                 // ---- keep glued to the card while scrolling/resizing ----
-        resync() {
-            if (this.hasFlownAway || !this.landed) return;
-            const p = this.computeLandPos();
-            this.landPos = p;
-            this.setPos(p.x, p.y, 0, 1);
-        }
+                resync() {
+                    if (this.hasFlownAway || !this.landed) return;
+                    const p = this.computeLandPos();
+                    this.landPos = p;
+                    this.setPos(p.x, p.y, 0, 1);
+                }
 
-        destroy() {
-            if (this.flyInTimer) clearTimeout(this.flyInTimer);
-            if (this.animId) cancelAnimationFrame(this.animId);
-            this.container.remove();
-        }
-    }
+                destroy() {
+                    if (this.flyInTimer) clearTimeout(this.flyInTimer);
+                    if (this.animId) cancelAnimationFrame(this.animId);
+                    this.container.remove();
+                }
+            }
 
-            const butterfly = new Butterfly();
+            function randomEntryPoint(padMin, padMax) {
+                const w = window.innerWidth, h = window.innerHeight;
+                const edges = ['left', 'right', 'top', 'bottom'];
+                const edge = edges[Math.floor(Math.random() * edges.length)];
+                const pad = padMin + Math.random() * (padMax - padMin);
+                switch (edge) {
+                    case 'left':   return { x: -pad, y: Math.random() * h };
+                    case 'right':  return { x: w + pad, y: Math.random() * h };
+                    case 'top':    return { x: Math.random() * w, y: -pad };
+                    case 'bottom': return { x: Math.random() * w, y: h + pad };
+                }
+            }
+
+            const butterfly = new Butterfly(0); // only one butterfly
 
             function flyAway() {
                 if (!butterfly.hasFlownAway) butterfly.triggerFlyAway();
@@ -2598,34 +2566,21 @@
                 aiCard.addEventListener('click', flyAway);
             }
 
-    function randomEntryPoint(padMin, padMax) {
-    const w = window.innerWidth, h = window.innerHeight;
-    const edges = ['left', 'right', 'top', 'bottom'];
-    const edge = edges[Math.floor(Math.random() * edges.length)];
-    const pad = padMin + Math.random() * (padMax - padMin);
-    switch (edge) {
-        case 'left':   return { x: -pad, y: Math.random() * h };
-        case 'right':  return { x: w + pad, y: Math.random() * h };
-        case 'top':    return { x: Math.random() * w, y: -pad };
-        case 'bottom': return { x: Math.random() * w, y: h + pad };
-    }
-}
+            // throttle scroll/resize resync to one per animation frame
+            let syncScheduled = false;
+            function scheduleResync() {
+                if (syncScheduled) return;
+                syncScheduled = true;
+                requestAnimationFrame(() => {
+                    butterfly.resync();
+                    syncScheduled = false;
+                });
+            }
+            window.addEventListener('scroll', scheduleResync, { passive: true });
+            window.addEventListener('resize', scheduleResync);
 
-    // throttle scroll/resize resync to one per animation frame
-    let syncScheduled = false;
-    function scheduleResync() {
-        if (syncScheduled) return;
-        syncScheduled = true;
-        requestAnimationFrame(() => {
-            butterfly.resync();
-            syncScheduled = false;
-        });
-}
-    window.addEventListener('scroll', scheduleResync, { passive: true });
-    window.addEventListener('resize', scheduleResync);
-
-    window.__butterfly = butterfly;
-})();
+            window.__butterfly = butterfly;
+        })();
     </script>
 </body>
 </html>
